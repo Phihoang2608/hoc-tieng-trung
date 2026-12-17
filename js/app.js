@@ -288,7 +288,7 @@ function verdict(ok, ans, words) {
     FX.burst(r.left + r.width / 2, r.top + Math.min(r.height / 2, 120));
     FX.float('+1 XP', bar.left + bar.width * Math.min(1, (L.i + 1) / L.total) - 20, bar.bottom + 4, 'xp');
     FX.anim($('.bar', L.el), 'fx-glow'); FX.anim($('.fb .h', ck), 'fx-pop');
-    if ([3, 5, 8, 10, 15, 20].includes(L.combo)) { setTimeout(() => { FX.combo(); FX.banner(`🔥 ${L.combo} câu đúng liên tiếp!`, 'combo'); }, 250); }
+    if ([3, 5, 8, 10, 15, 20].includes(L.combo)) { setTimeout(() => { FX.combo(); FX.banner(`🔥 ${L.combo} câu đúng liên tiếp!`); }, 250); }
   } else { L.combo = 0; FX.shake($('.stage', L.el)); FX.buzz(60); }
   if (cb) { $('b', cb).textContent = L.combo; cb.classList.toggle('on', L.combo >= 2); if (ok && L.combo >= 2) FX.anim(cb, 'fx-pop'); }
   $('.fb .h', ck).innerHTML = ok ? pick(['🎉 Tuyệt vời!', '👏 Đúng rồi!', '✨ Giỏi quá!', '💪 Chuẩn luôn!']) : '😿 Chưa đúng';
@@ -319,7 +319,8 @@ function finish() {
     <p class="muted">${n} từ đã được xếp lịch ôn lại. Chuỗi ngày học: 🔥 ${streak()}</p></div>`;
   $('.bar i', L.el).style.width = '100%';
   const go = $('#go', L.el); go.disabled = false; go.textContent = 'Tiếp tục'; go.onclick = () => endSession(false);
-  confetti();
+  confetti(); FX.fanfare();
+  setTimeout(() => { const dx = $('#dx', L.el), da = $('#da', L.el); if (dx) FX.count(dx, xp, '⚡ '); if (da) FX.count(da, acc, '🎯 ', '%'); }, 350);
 }
 function confetti() {
   const c = h('<div class="confetti"></div>'); const cols = ['#ff4b4b', '#ffc800', '#1cb0f6', '#3fbf5a', '#9b5de5'];

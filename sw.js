@@ -1,6 +1,6 @@
 // Đổi V mỗi lần cập nhật app để máy tải bản mới
-const V = 'gautruc-4';
-const CORE = ['./', 'index.html', 'style.css?v=4', 'js/data.js?v=4', 'js/b16.js?v=4', 'js/py.js?v=4', 'js/app.js?v=4', 'lib/hanzi-writer.min.js', 'lib/pinyin-pro.js', 'manifest.webmanifest', 'icons/icon-192.png'];
+const V = 'gautruc-5';
+const CORE = ['./', 'index.html', 'style.css?v=5', 'js/data.js?v=5', 'js/b16.js?v=5', 'js/py.js?v=5', 'js/app.js?v=5', 'lib/hanzi-writer.min.js', 'lib/pinyin-pro.js', 'manifest.webmanifest', 'icons/icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V && k !== 'gautruc-chars').map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
