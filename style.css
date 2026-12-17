@@ -200,3 +200,63 @@ label.lb{display:block;font-weight:800;margin:12px 0 6px;font-size:14.5px}
 .mysent .han{font-size:20px}
 
 .me-mas{width:96px;height:96px;flex:none}
+
+/* ===== Bài 16 trên lớp ===== */
+.home16{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;border-radius:20px;padding:14px 16px;margin:-4px 0 18px;background:linear-gradient(135deg,#7b2ff7,#c0369e);color:#fff;box-shadow:0 5px 0 #5b1fb8}
+.home16 .i{font-size:36px}.home16 .tx{flex:1;display:flex;flex-direction:column;gap:2px}
+.home16 b{font-size:18px}.home16 .han{font-size:18px;opacity:.95}.home16 small{font-size:12.5px;opacity:.9}
+.home16 .arrow{font-size:34px;font-weight:900;opacity:.8}
+.c16hero{background:linear-gradient(135deg,#7b2ff7,#c0369e);color:#fff;border-radius:22px;padding:16px;margin-bottom:12px;box-shadow:0 5px 0 #5b1fb8}
+.c16hero .tag{font-size:12px;font-weight:900;letter-spacing:1.5px;opacity:.85}
+.c16hero .t{font-size:28px;margin:4px 0 2px}.c16hero .v{font-size:14.5px;opacity:.95}
+.c16bars{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.c16bars span{font-size:12.5px;opacity:.9;display:block}.c16bars b{font-size:20px}
+.chap{margin-bottom:22px}
+.lcards{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.lcard{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:#fff;border:2px solid var(--line);border-radius:18px;padding:11px 12px;box-shadow:0 4px 0 var(--line)}
+.lcard:active{transform:translateY(3px);box-shadow:0 1px 0 var(--line)}
+.lcard.cur{border-color:#c9a8ff;box-shadow:0 4px 0 #c9a8ff;background:#faf6ff}
+.lcard .ln{flex:none;width:42px;height:42px;border-radius:50%;color:#fff;font-weight:900;font-size:18px;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 0 rgba(0,0,0,.18)}
+.lcard .lt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.lcard .lt b{font-size:16px;line-height:1.3}.lcard .lt b .han{font-size:17px}
+.lcard .lt>span{font-size:13px;color:var(--ink2)}
+.lcard .lc{font-size:12px;color:#8a8fa5;font-weight:700}
+.lcard .ls{flex:none;display:flex;flex-direction:column;align-items:center;font-size:12px}
+.lcard .ls small{font-weight:900;color:var(--green-d);font-size:13px}
+.lcard .go{background:#7b2ff7;color:#fff;font-weight:900;font-size:12px;padding:6px 10px;border-radius:10px}
+.wcard{background:#fff;border:2px solid var(--line);border-radius:18px;padding:12px;margin-bottom:10px}
+.wcard .wh{display:flex;align-items:center;gap:12px}
+.wcard .wh>.han{font-size:40px;line-height:1.1}
+.pos{display:inline-block;font-size:11.5px;font-weight:800;color:#7b2ff7;background:#f1e8ff;border-radius:8px;padding:2px 7px;vertical-align:middle}
+.note{background:#fff8e1;border-radius:12px;padding:8px 10px;font-size:14px;margin:10px 0;text-align:left}
+.note .han,.wex .han{font-size:17px}
+.wex{border-left:4px solid #c9a8ff;padding:4px 10px;margin:8px 0}
+.xlist{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}
+.xlist>div{display:flex;flex-direction:column;font-size:13px}.xlist .han{font-size:20px}.xlist b{color:var(--ink2);font-weight:700}
+.weak{background:#fff1f1;border-radius:12px;padding:8px 12px;color:#c92a2a}.weak .han{font-size:20px}
+/* Trong bài: viết, trắc nghiệm, mẫu câu, bài khóa */
+.wcue{display:flex;flex-direction:column;align-items:center;gap:2px;margin:-6px 0 4px;text-align:center}
+.wcue .han{font-size:34px;line-height:1.2}.wcue b{font-size:18px;color:var(--ink2)}
+.wcue.big b{font-size:26px;color:var(--ink)}.wcue.big b.py{font-size:30px;color:#1491cf}
+.wcue small{font-size:14px;color:var(--ink2)}
+.hid{visibility:hidden}.hid.on{visibility:visible}
+.cloze{font-family:var(--han);font-size:26px;line-height:1.7;text-align:center;margin:6px 0}
+.cloze u{text-decoration:none;color:var(--red);border-bottom:3px solid var(--red);padding:0 4px}
+.wctx{font-size:23px}
+.mqbox{background:#f7f8fc;border-radius:18px;padding:14px;margin-bottom:16px;text-align:center}
+.mq{font-size:19px;line-height:1.5}.mq .han{font-size:22px}.mq.zh{font-size:26px}
+.mpy{display:none;margin-top:6px;font-size:15px}.showpy .mpy{display:block}
+.stage .tile small{display:none}.stage.showpy .tile small{display:block}
+.opts.long .opt{text-align:left;font-size:16px}
+.opts.long .opt .han{display:inline;font-size:20px}
+.pat{text-align:center;font-size:24px;font-weight:900;background:#eef2ff;color:#3b4cca;border-radius:14px;padding:10px;margin-bottom:10px}
+.gcard{background:#eef2ff;border-radius:18px;padding:14px}
+.gcard .gt{font-size:28px;font-weight:900;color:#3b4cca;text-align:center}
+.gcard .gv{text-align:center;color:var(--ink2);margin-bottom:6px}
+.gcard ul{padding-left:20px;margin:8px 0 12px}.gcard li{margin-bottom:6px;line-height:1.45}
+.gex{display:flex;gap:10px;align-items:center;background:#fff;border-radius:14px;padding:8px 10px;margin-top:8px}
+.gex .han{font-size:20px}
+.psg .pl{padding:8px 10px;border-radius:12px;margin-bottom:6px;background:#faf7ff;cursor:pointer}
+.psg .pl .han{font-size:21px;line-height:1.5}
+.psg .py,.psg .vi{display:none}.psg.showpy .py{display:block}.psg.showvi .vi{display:block;color:#5b1fb8}
+.stage .tile.ghost small{visibility:hidden}
