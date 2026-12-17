@@ -22,9 +22,9 @@ S.c16 = Object.assign({ best: {}, tab: 'path' }, S.c16);
 const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 
 /* ---------- Pinyin ---------- */
-const PUNC = { '，': ',', '。': '.', '！': '!', '？': '?', '、': ',', '；': ';', '：': ':', '“': '"', '”': '"' };
-const PY = (s) => { try { return window.pinyinPro.pinyin(s, { toneType: 'symbol', nonZh: 'consecutive' }).replace(/[，。！？、；：“”]/g, c => PUNC[c]).replace(/\s+([,.!?;:])/g, '$1').replace(/\s+/g, ' ').trim(); } catch { return ''; } };
-const PYplain = (s) => { try { return window.pinyinPro.pinyin(s, { toneType: 'none', type: 'array' }); } catch { return [...s]; } };
+const PY = (s) => window.PYX.PY(s);
+const PYplain = (s) => window.PYX.PYplain(s);
+const SPY = (s) => s && s.toks ? PY(s.toks.join(' ')) : PY(s ? s.zh : '');
 
 /* ---------- Từ vựng ---------- */
 function allUnits() {
@@ -82,6 +82,43 @@ function beep(ok) {
     }
   } catch {}
 }
+/* ---------- Hiệu ứng kiểu Duolingo ---------- */
+const FX = {
+  tone(notes, type = 'triangle', vol = .2, len = .2) {
+    if (S.mute) return;
+    try {
+      AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+      for (const [f, t] of notes) {
+        const o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.value = f;
+        g.gain.setValueAtTime(.0001, AC.currentTime + t); g.gain.exponentialRampToValueAtTime(vol, AC.currentTime + t + .015);
+        g.gain.exponentialRampToValueAtTime(.0001, AC.currentTime + t + len);
+        o.connect(g).connect(AC.destination); o.start(AC.currentTime + t); o.stop(AC.currentTime + t + len + .05);
+      }
+    } catch {}
+  },
+  buzz(ms) { try { navigator.vibrate && navigator.vibrate(ms); } catch {} },
+  tick() { FX.tone([[1046, 0]], 'sine', .12, .09); FX.buzz(8); },
+  tap() { FX.tone([[740, 0]], 'sine', .08, .06); FX.buzz(5); },
+  combo() { FX.tone([[784, 0], [988, .07], [1175, .14], [1568, .21]], 'triangle', .18, .18); },
+  fanfare() { FX.tone([[523, 0], [659, .12], [784, .24], [1046, .38], [784, .52], [1046, .62]], 'triangle', .22, .28); },
+  anim(el, cls) { if (!el) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); setTimeout(() => el.classList.remove(cls), 700); },
+  shake(el) { FX.anim(el, 'fx-shake'); FX.buzz(40); },
+  pop(el) { FX.anim(el, 'fx-pop'); },
+  float(text, x, y, cls = '') { const f = h(`<div class="fx-float ${cls}">${text}</div>`); f.style.left = x + 'px'; f.style.top = y + 'px'; document.body.append(f); setTimeout(() => f.remove(), 1100); },
+  burst(x, y, n = 14) {
+    const cols = ['#58cc02', '#ffc800', '#1cb0f6', '#ff4b4b', '#ce82ff'];
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2, d = 50 + Math.random() * 50, p = h('<i class="fx-spark"></i>');
+      p.style.left = x + 'px'; p.style.top = y + 'px'; p.style.background = pick(cols);
+      p.style.setProperty('--dx', Math.cos(a) * d + 'px'); p.style.setProperty('--dy', Math.sin(a) * d + 'px');
+      document.body.append(p); setTimeout(() => p.remove(), 800);
+    }
+  },
+  banner(html, cls = '') { const b = h(`<div class="fx-banner ${cls}">${html}</div>`); document.body.append(b); setTimeout(() => b.remove(), 1700); },
+  count(el, to, pre = '', suf = '') { const t0 = performance.now(), d = 900; const step = (t) => { const k = Math.min(1, (t - t0) / d); el.textContent = pre + Math.round(to * (1 - Math.pow(1 - k, 3))) + suf; if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); }
+};
+document.addEventListener('pointerdown', (e) => { const b = e.target.closest('.opt,.tile,.btn,.lcard,.spk'); if (b && !b.disabled) FX.tap(); }, { passive: true });
+
 function zhVoice() {
   const vs = speechSynthesis.getVoices();
   return vs.find(v => v.voiceURI === S.set.voice) || vs.find(v => /zh[-_]CN/i.test(v.lang)) || vs.find(v => /^zh/i.test(v.lang)) || vs.find(v => /chinese|中文|普通话/i.test(v.name));
@@ -138,7 +175,7 @@ function makeWriter(el, ch, opts = {}) {
   const host = document.createElement('div'); el.append(host);
   return HanziWriter.create(host, ch, Object.assign({
     width: size, height: size, padding: 12, showCharacter: false, showOutline: true,
-    strokeColor: '#2b2d42', outlineColor: '#e7e2dc', drawingColor: '#ff4b4b', drawingWidth: 22,
+    strokeColor: '#2b2d42', outlineColor: '#e7e2dc', drawingColor: '#ff4b4b', drawingWidth: 30, drawingFadeDuration: 250,
     highlightColor: '#1cb0f6', strokeAnimationSpeed: 1.2, delayBetweenStrokes: 220,
     charDataLoader: (c, done, err) => loadChar(c, done, () => { el.insertAdjacentHTML('beforeend', '<p class="center small muted" style="position:absolute;inset:auto 0 6px">Cần mạng để tải nét chữ này</p>'); err && err(); })
   }, opts.hw || {}));
@@ -212,9 +249,9 @@ let L = null;
 function startSession(items, meta) {
   items = items.filter(Boolean);
   if (!items.length) return toast('Chưa có từ để luyện. Hãy học một bài trước nhé!');
-  L = { items, i: 0, total: items.length, right: 0, wrong: 0, res: {}, meta, t0: Date.now(), noSpeak: false };
+  L = { items, i: 0, total: items.length, right: 0, wrong: 0, res: {}, meta, t0: Date.now(), noSpeak: false, combo: 0, best: 0 };
   DPOOL = meta.pool || null;
-  const el = h(`<div class="lesson"><div class="lhead"><button class="x" aria-label="Thoát">✕</button><div class="bar"><i></i></div></div><div class="stage"></div>
+  const el = h(`<div class="lesson"><div class="lhead"><button class="x" aria-label="Thoát">✕</button><div class="bar"><i></i></div><div class="combo" title="Chuỗi đúng liên tiếp">🔥<b>0</b></div></div><div class="stage"></div>
     <div class="check"><div class="fb"><div class="h"></div><div class="d"></div></div><button class="btn block" id="go" disabled>Kiểm tra</button><button class="skip" id="skp"></button></div></div>`);
   document.body.append(el); L.el = el; document.body.style.overflow = 'hidden';
   $('.x', el).onclick = () => { if (confirm('Thoát bài? Tiến độ bài này sẽ mất.')) endSession(true); };
@@ -232,6 +269,9 @@ function nextItem() {
   st.innerHTML = ''; st.scrollTop = 0;
   L.check = null;
   R[it.type](it, st, go, sk);
+  if (it.rv) st.prepend(h('<div class="rvtag">🔁 Ôn lại từ cũ</div>'));
+  else if (it.retry) st.prepend(h('<div class="rvtag re">↻ Làm lại câu sai</div>'));
+  FX.anim(st, 'fx-enter');
   go.onclick = () => {
     if (ck.classList.contains('ok') || ck.classList.contains('no')) { L.i++; return nextItem(); }
     L.check && L.check();
@@ -240,7 +280,17 @@ function nextItem() {
 function verdict(ok, ans, words) {
   const it = L.items[L.i], ck = $('.check', L.el), go = $('#go', L.el);
   beep(ok);
-  ck.className = 'check ' + (ok ? 'ok' : 'no');
+  ck.className = 'check ' + (ok ? 'ok' : 'no'); FX.anim(ck, 'fx-up');
+  const cb = $('.combo', L.el), bar = $('.bar', L.el).getBoundingClientRect();
+  if (ok) {
+    L.combo++; L.best = Math.max(L.best, L.combo);
+    const r = ($('.opt.good', L.el) || $('.answer-line', L.el) || $('.wbox', L.el) || $('.stage', L.el)).getBoundingClientRect();
+    FX.burst(r.left + r.width / 2, r.top + Math.min(r.height / 2, 120));
+    FX.float('+1 XP', bar.left + bar.width * Math.min(1, (L.i + 1) / L.total) - 20, bar.bottom + 4, 'xp');
+    FX.anim($('.bar', L.el), 'fx-glow'); FX.anim($('.fb .h', ck), 'fx-pop');
+    if ([3, 5, 8, 10, 15, 20].includes(L.combo)) { setTimeout(() => { FX.combo(); FX.banner(`🔥 ${L.combo} câu đúng liên tiếp!`, 'combo'); }, 250); }
+  } else { L.combo = 0; FX.shake($('.stage', L.el)); FX.buzz(60); }
+  if (cb) { $('b', cb).textContent = L.combo; cb.classList.toggle('on', L.combo >= 2); if (ok && L.combo >= 2) FX.anim(cb, 'fx-pop'); }
   $('.fb .h', ck).innerHTML = ok ? pick(['🎉 Tuyệt vời!', '👏 Đúng rồi!', '✨ Giỏi quá!', '💪 Chuẩn luôn!']) : '😿 Chưa đúng';
   $('.fb .d', ck).innerHTML = ans ? (ok ? '' : 'Đáp án: ') + ans : '';
   go.disabled = false; go.textContent = 'Tiếp tục';
@@ -262,7 +312,9 @@ function finish() {
   const mins = Math.max(1, Math.round((Date.now() - L.t0) / 6e4));
   const st = $('.stage', L.el); $('.check', L.el).className = 'check';
   st.innerHTML = `<div class="done">${panda('cheer')}<h1>${acc >= 80 ? 'Hoàn thành bài học!' : 'Xong rồi, cố lên!'}</h1>
-    <div class="dstats"><div><b>Tổng XP</b><span>⚡ ${xp}</span></div><div class="g"><b>Chính xác</b><span>🎯 ${acc}%</span></div><div class="b"><b>Thời gian</b><span>⏱ ${mins}'</span></div></div>
+    <div class="stars">${[1, 2, 3].map(k => `<span class="${acc >= [0, 60, 80, 95][k] ? 'on' : ''}" style="animation-delay:${.3 + k * .25}s">★</span>`).join('')}</div>
+    <div class="dstats"><div><b>Tổng XP</b><span id="dx">⚡ 0</span></div><div class="g"><b>Chính xác</b><span id="da">🎯 0%</span></div><div class="b"><b>Thời gian</b><span>⏱ ${mins}'</span></div></div>
+    ${L.best >= 3 ? `<p class="bestc">🔥 Chuỗi đúng dài nhất: <b>${L.best}</b> câu</p>` : ''}
     ${weak.length ? `<p class="weak">Cần ôn thêm: <span class="han">${weak.map(esc).join('、')}</span></p>` : ''}
     <p class="muted">${n} từ đã được xếp lịch ôn lại. Chuỗi ngày học: 🔥 ${streak()}</p></div>`;
   $('.bar i', L.el).style.width = '100%';
@@ -271,7 +323,7 @@ function finish() {
 }
 function confetti() {
   const c = h('<div class="confetti"></div>'); const cols = ['#ff4b4b', '#ffc800', '#1cb0f6', '#3fbf5a', '#9b5de5'];
-  for (let i = 0; i < 60; i++) c.append(h(`<i style="left:${Math.random() * 100}%;background:${pick(cols)};animation-delay:${Math.random() * .8}s;animation-duration:${2 + Math.random() * 1.5}s"></i>`));
+  for (let i = 0; i < 110; i++) c.append(h(`<i style="left:${Math.random() * 100}%;background:${pick(cols)};animation-delay:${Math.random() * .8}s;animation-duration:${2 + Math.random() * 1.5}s"></i>`));
   document.body.append(c); setTimeout(() => c.remove(), 4000);
 }
 const spkBtns = (text, big) => `<button class="spk ${big ? 'big' : ''}" data-say="${esc(text)}">🔊</button><button class="spk slow" data-say="${esc(text)}" data-slow="1">🐢</button>`;
@@ -290,7 +342,7 @@ const R = {
       <div class="py">${esc(w.py)}${w.pos ? ` <span class="pos">${esc(w.pos)}</span>` : ''}</div><div class="vi">${esc(w.vi || '(chưa có nghĩa)')}</div>
       ${w.note ? `<div class="note">💡 ${hanify(w.note)}</div>` : ''}
       <div class="row" style="justify-content:center;margin-top:12px">${spkBtns(w.hz)}</div>
-      ${s ? `<div class="ex"><span class="han">${esc(s.zh)}</span><div class="py small">${esc(PY(s.zh))}</div><div>${esc(s.vi || '')}</div></div>` : ''}</div>`;
+      ${s ? `<div class="ex"><span class="han">${esc(s.zh)}</span><div class="py small">${esc(SPY(s))}</div><div>${esc(s.vi || '')}</div></div>` : ''}</div>`;
     wireSay(st); say(w.hz); go.disabled = false; go.textContent = 'Tiếp tục';
     L.check = () => { L.i++; nextItem(); };
   },
@@ -349,7 +401,7 @@ const R = {
       const b = h(`<button class="tile" data-t="${esc(t)}">${esc(t)}<small>${esc(PY(t))}</small></button>`); pool.append(b);
       b.onclick = () => { if (b.parentElement === pool) { const g = h(`<span class="tile ghost">${esc(t)}<small>${esc(PY(t))}</small></span>`); b.replaceWith(g); b._g = g; line.append(b); say(t); } else { b._g.replaceWith(b); } go.disabled = !line.children.length; };
     }
-    L.check = () => { const ans = $$('.tile', line).map(b => b.dataset.t).join(''); verdict(ans === onlyHan(s.zh), `${esc(s.zh)}<div class="small">${esc(PY(s.zh))}${s.vi ? ' — ' + esc(s.vi) : ''}</div>`); };
+    L.check = () => { const ans = $$('.tile', line).map(b => b.dataset.t).join(''); verdict(ans === onlyHan(s.zh), `${esc(s.zh)}<div class="small">${esc(SPY(s))}${s.vi ? ' — ' + esc(s.vi) : ''}</div>`); };
   },
   listenArrange(it, st, go, sk) { R.arrange(it, st, go, sk, true); },
   cloze(it, st, go) {
@@ -357,7 +409,7 @@ const R = {
     const opts = shuffle([w, ...distract(w, 3, 'hz')]);
     st.innerHTML = `<div class="qtitle">Điền từ còn thiếu</div><div class="cloze">${parts.map(esc).join('<u>＿＿</u>')}</div><p class="center muted">${esc(s.vi || '')}</p><div class="opts g2"></div>`;
     choice(st, go, opts, w, o => `<span class="han">${esc(o.hz)}</span><small>${esc(o.py)}</small>`, o => { $('.cloze u', st).textContent = o.hz; });
-    const c = L.check; L.check = () => verdict(c(), `${esc(s.zh)}<div class="small">${esc(PY(s.zh))}</div>`);
+    const c = L.check; L.check = () => verdict(c(), `${esc(s.zh)}<div class="small">${esc(SPY(s))}</div>`);
   },
   write(it, st, go, sk) {
     const w = it.w, chars = [...onlyHan(w.hz)]; let k = 0, miss = 0;
@@ -371,14 +423,18 @@ const R = {
     else head = `<div class="qtitle">Viết chữ Hán theo pinyin 🧠</div><div class="wcue big"><b class="py">${esc(w.py)}</b><small>${esc(w.vi)}</small></div>`;
     st.innerHTML = head + `<p class="center small muted wprog"></p><div class="wbox"></div>
       <div class="wtools"><button class="btn sm ghost" id="an">👀 Xem cách viết</button><button class="btn sm ghost" id="hint">💡 Gợi ý</button><button class="btn sm ghost" id="rs">↺ Viết lại</button></div>
-      <p class="center small muted">${outline ? 'Đồ theo nét mờ, viết đúng thứ tự nét.' : 'Không có nét mờ, viết theo trí nhớ. Sai 2 lần sẽ nháy gợi ý nét.'}</p>`;
+      <p class="center small muted">${outline ? 'Đồ theo nét mờ, viết đúng thứ tự nét. Nét gần giống là được.' : 'Không có nét mờ, viết theo trí nhớ. Viết sai 1 lần sẽ nháy gợi ý, sai 3 lần app tự vẽ nét đó giúp bạn.'}</p>`;
     wireSay(st); if (cue === 'audio' && mode === 'recall') setTimeout(() => say(w.hz), 300);
     const box = $('.wbox', st), blank = $('.blank', st); let wr;
     const startChar = () => {
       $('.wprog', st).textContent = chars.length > 1 ? `Chữ ${k + 1}/${chars.length}` : '';
-      wr = makeWriter(box, chars[k], { size: Math.min(260, innerWidth - 70), hw: { showOutline: outline } });
-      wr.quiz({ showHintAfterMisses: 2, leniency: 1.25, onMistake: () => { miss++; }, onComplete: () => {
-        say(chars[k]); k++;
+      wr = makeWriter(box, chars[k], { size: Math.min(320, innerWidth - 40), hw: { showOutline: outline } });
+      const ns = $('.wprog', st), base = chars.length > 1 ? `Chữ ${k + 1}/${chars.length} · ` : '';
+      wr.quiz({ showHintAfterMisses: 1, markStrokeCorrectAfterMisses: 3, acceptBackwardsStrokes: true, leniency: outline ? 2 : 1.7,
+        onMistake: () => { miss++; FX.shake(box); },
+        onCorrectStroke: (d) => { FX.tick(); ns.textContent = `${base}Nét ${d.strokeNum + 1}/${d.strokeNum + 1 + d.strokesRemaining}`; },
+        onComplete: () => {
+        FX.pop(box); say(chars[k]); k++;
         if (blank) blank.textContent = chars.slice(0, k).join('') + '＿'.repeat(chars.length - k);
         setTimeout(() => k < chars.length ? startChar() : (go.disabled = false, L.check = () => verdict(miss <= (outline ? 3 : 2) * chars.length, `<span class="han">${esc(w.hz)}</span> (${esc(w.py)}) ${esc(w.vi)}`), go.click()), 700);
       } });
@@ -430,7 +486,7 @@ const R = {
     const g = it.g;
     st.innerHTML = `<div class="qtitle">Mẫu câu cần nhớ 📐</div><div class="gcard"><div class="gt han">${esc(g.t)}</div><div class="gv">${esc(g.vi)}</div>
       <ul>${g.rules.map(r => `<li>${r}</li>`).join('')}</ul>
-      ${g.exS.map(s => `<div class="gex"><button class="spk slow" data-say="${esc(s.zh)}">🔊</button><div><div class="han">${esc(s.zh)}</div><div class="small py">${esc(PY(s.zh))}</div><div class="small">${esc(s.vi)}</div></div></div>`).join('')}</div>`;
+      ${g.exS.map(s => `<div class="gex"><button class="spk slow" data-say="${esc(s.zh)}">🔊</button><div><div class="han">${esc(s.zh)}</div><div class="small py">${esc(SPY(s))}</div><div class="small">${esc(s.vi)}</div></div></div>`).join('')}</div>`;
     wireSay(st); go.disabled = false; go.textContent = 'Đã hiểu';
     L.check = () => { L.i++; nextItem(); };
   },
@@ -441,7 +497,7 @@ const R = {
   },
   speak(it, st, go, sk) {
     const w = it.w, s = it.s || ((it.w.hz.length < 2 && Math.random() < .5) ? sentFor(w) : null), target = s ? s.zh : w.hz;
-    st.innerHTML = `<div class="qtitle">Nói to câu này 🎤</div><div class="prompt">${panda('happy')}<div class="speech"><div class="han" style="font-size:34px">${esc(target)}</div><div class="py small">${esc(s ? PY(s.zh) : w.py)}</div><div class="small muted">${esc(s ? (s.vi || '') : w.vi)}</div></div></div>
+    st.innerHTML = `<div class="qtitle">Nói to câu này 🎤</div><div class="prompt">${panda('happy')}<div class="speech"><div class="han" style="font-size:34px">${esc(target)}</div><div class="py small">${esc(s ? SPY(s) : w.py)}</div><div class="small muted">${esc(s ? (s.vi || '') : w.vi)}</div></div></div>
       <div class="row" style="justify-content:center;margin-bottom:14px">${spkBtns(target)}</div>
       <div class="center"><button class="mic">🎤</button><div class="heard"></div><p class="small muted">Bấm mic rồi đọc. Bấm lần nữa để dừng.</p></div>`;
     wireSay(st);
@@ -449,7 +505,7 @@ const R = {
     mic.onclick = () => listenOnce(mic, heard, (alts) => {
       const sc = Math.max(...alts.map(a => similar(a, target)));
       heard.innerHTML = `${esc(alts[0] || '…')} <div class="small muted">${esc(PY(alts[0] || ''))} · khớp ${Math.round(sc * 100)}%</div>`;
-      L.check = () => verdict(sc >= .7, sc >= .7 ? `Bạn nói khớp ${Math.round(sc * 100)}%` : `${esc(target)} (${esc(s ? PY(s.zh) : w.py)}) — bạn nói khớp ${Math.round(sc * 100)}%`);
+      L.check = () => verdict(sc >= .7, sc >= .7 ? `Bạn nói khớp ${Math.round(sc * 100)}%` : `${esc(target)} (${esc(s ? SPY(s) : w.py)}) — bạn nói khớp ${Math.round(sc * 100)}%`);
       go.disabled = false;
     });
     sk.textContent = 'Không nói được lúc này'; sk.onclick = () => { L.noSpeak = true; L.i++; nextItem(); };
@@ -465,7 +521,7 @@ const R = {
     const ta = $('#mk', st);
     ta.oninput = () => { go.disabled = !onlyHan(ta.value); $('#mko', st).textContent = PY(ta.value); };
     $('#mmic', st).onclick = (e) => listenOnce(e.currentTarget, null, (alts) => { ta.value = alts[0] || ''; ta.oninput(); });
-    $('#sam', st).onclick = () => { $('#mko', st).innerHTML = s ? `Mẫu: <span class="han" style="font-size:18px">${esc(s.zh)}</span> <span class="py">${esc(PY(s.zh))}</span><br>${esc(s.vi || '')}` : 'Mẫu: 我 + ' + esc(w.hz) + ' …'; say(s ? s.zh : w.hz); };
+    $('#sam', st).onclick = () => { $('#mko', st).innerHTML = s ? `Mẫu: <span class="han" style="font-size:18px">${esc(s.zh)}</span> <span class="py">${esc(SPY(s))}</span><br>${esc(s.vi || '')}` : 'Mẫu: 我 + ' + esc(w.hz) + ' …'; say(s ? s.zh : w.hz); };
     L.check = () => {
       const v = ta.value.trim(), core = onlyHan(v);
       const miss = need.filter(n => !core.includes(onlyHan(n)));
@@ -542,7 +598,7 @@ function parseSource(text, autoWords) {
 /* ---------- Bài 16 trên lớp: 30 bài ---------- */
 function passageHTML(T) {
   return `<div class="row wrap" style="margin-bottom:10px;gap:8px"><button class="btn sm blue" data-all>🔊 Nghe cả bài</button><button class="btn sm ghost" data-tg="showpy">Pinyin</button><button class="btn sm ghost" data-tg="showvi">Nghĩa</button></div>
-    <div class="psg showpy">${T.map(s => `<div class="pl" data-say="${esc(s.zh)}"><div class="han">${esc(s.zh)}</div><div class="py small">${esc(PY(s.zh))}</div><div class="vi small">${esc(s.vi)}</div></div>`).join('')}</div>
+    <div class="psg showpy">${T.map(s => `<div class="pl" data-say="${esc(s.zh)}"><div class="han">${esc(s.zh)}</div><div class="py small">${esc(SPY(s))}</div><div class="vi small">${esc(s.vi)}</div></div>`).join('')}</div>
     <p class="small muted center">Chạm vào từng câu để nghe.</p>`;
 }
 function wirePassage(root) {
@@ -587,14 +643,26 @@ const C16 = (() => {
   const G = (hzs) => hzs.map(W);
 
   // Chương 1: học từ mới
-  function learn(hzs) {
-    const ws = G(hzs), many = ws.length >= 3;
-    const A = ws.flatMap(w => [I.intro(w), I.strokes(w), I.trace(w), ...(many ? [] : [I.trace(w)]), I.read(w)]);
-    const B = shuffle(ws.flatMap(w => { const ss = shuffle(sIn(w.hz)); return [I.rec(w, 'py'), I.mean(w), ...(many ? [] : [I.tone(w), I.listen(w)]), I.cloze(w, ss[0]), I.arr(ss[0], false, w), ...(ss[1] ? [I.arr(ss[1], true, w)] : [])]; }));
-    const C = shuffle(ws.flatMap(w => [I.rec(w, 'vi'), ...(many ? [] : [I.rec(w, 'audio')]), I.ctx(w)]));
-    const D = ws.slice(0, many ? 1 : 2).map(w => I.make(makeFor(w)));
-    const half = Math.ceil(B.length / 2);
-    return [...A, ...B.slice(0, half), I.match(fillMatch(ws)), ...B.slice(half), ...C, ...D];
+  // Bài học từ mới: học trước (giới thiệu, xem nét, đồ chữ), rồi luyện từ dễ đến khó.
+  function learn(hzs, n) {
+    const ws = G(hzs), T = target(n), rvN = n === 1 ? 0 : Math.round(T * .2);
+    const A = ws.flatMap(w => [I.intro(w), I.strokes(w), I.trace(w)]);
+    // Mỗi mức: các câu của từng từ, xen kẽ từ và đổi từ đứng đầu để từ nào cũng được luyện.
+    const mix = (j, f) => { const per = ws.map(f), r = []; for (let k = 0; per.some(x => x.length); k++) { const w = per[(k + j) % per.length]; if (w.length) r.push(w.shift()); if (k > 50) break; } return r; };
+    const lv = [
+      mix(0, w => [I.read(w), I.mean(w)]),
+      mix(1, w => [I.listen(w), I.rec(w, 'py')]),
+      mix(2, w => { const ss = sIn(w.hz); return [I.cloze(w, ss[0]), I.arr(ss[0] || pick(SS()), false, w)]; }),
+      mix(3, w => [I.rec(w, 'vi'), I.tone(w)]),
+      mix(4, w => { const ss = sIn(w.hz); return [I.rec(w, 'audio'), I.ctx(w), ...(ss[1] ? [I.arr(ss[1], true, w)] : [])]; }),
+      T >= 16 ? ws.slice(0, 1).map(w => I.make(makeFor(w))) : [],
+    ];
+    let budget = Math.max(0, T - rvN - A.length); const out = lv.map(() => []), idx = lv.map(() => 0);
+    // Lấy lần lượt mỗi mức một câu để bài nào cũng có đủ kiểu, rồi xếp từ dễ đến khó.
+    while (budget > 0 && lv.some((g, j) => idx[j] < g.length)) for (let j = 0; j < lv.length && budget > 0; j++) if (idx[j] < lv[j].length) { out[j].push(lv[j][idx[j]++]); budget--; }
+    const prior = known(n).map(W).filter(Boolean);
+    const m = prior.length + ws.length >= 4 && n > 1 ? [I.match(ws.concat(shuffle(prior)).slice(0, Math.min(5, ws.length + prior.length)))] : [];
+    return [...A, ...out.flat().slice(0, 2), ...m, ...out.flat().slice(2)];
   }
   function review1() {
     const ws = shuffle(words());
@@ -665,20 +733,20 @@ const C16 = (() => {
     { t: 'Chương 6 · Kiểm tra', d: 'Trắc nghiệm 30 câu, viết hết 19 từ, thi cuối', icon: '🏆', color: '#ef476f' },
   ];
   const LS = [
-    [0, '结婚 · 婚礼', 'Kết hôn, đám cưới', () => learn(['结婚', '婚礼'])],
-    [0, '送 · 礼物', 'Tặng, món quà', () => learn(['送', '礼物'])],
-    [0, '份 · 少', 'Lượng từ “món”, ít', () => learn(['份', '少'])],
-    [0, '参加 · 重要', 'Tham dự, quan trọng', () => learn(['参加', '重要'])],
-    [0, '应该 · 希望', 'Nên, mong muốn', () => learn(['应该', '希望'])],
-    [0, '事情 · 特殊', 'Việc, đặc biệt', () => learn(['事情', '特殊'])],
-    [0, '合适 · 需要', 'Phù hợp, cần', () => learn(['合适', '需要'])],
-    [0, '知道 · 觉得', 'Biết, cảm thấy', () => learn(['知道', '觉得'])],
-    [0, '但是 · 可是 · 还是', 'Nhưng, vẫn nên', () => learn(['但是', '可是', '还是'])],
+    [0, '结婚 · 婚礼', 'Kết hôn, đám cưới', () => learn(['结婚', '婚礼'], 1)],
+    [0, '送 · 礼物', 'Tặng, món quà', () => learn(['送', '礼物'], 2)],
+    [0, '份 · 少', 'Lượng từ “món”, ít', () => learn(['份', '少'], 3)],
+    [0, '参加 · 重要', 'Tham dự, quan trọng', () => learn(['参加', '重要'], 4)],
+    [0, '应该 · 希望', 'Nên, mong muốn', () => learn(['应该', '希望'], 5)],
+    [0, '事情 · 特殊', 'Việc, đặc biệt', () => learn(['事情', '特殊'], 6)],
+    [0, '合适 · 需要', 'Phù hợp, cần', () => learn(['合适', '需要'], 7)],
+    [0, '知道 · 觉得', 'Biết, cảm thấy', () => learn(['知道', '觉得'], 8)],
+    [0, '但是 · 可是 · 还是', 'Nhưng, vẫn nên', () => learn(['但是', '可是', '还是'], 9)],
     [0, 'Ôn tập 19 từ mới', 'Ghép cặp, viết nhớ, nghe, điền từ', review1],
-    [1, 'Viết: 结婚 婚礼 参加 重要 礼物', '5 từ, mỗi từ viết 5 lần', () => writeL(['结婚', '婚礼', '参加', '重要', '礼物'])],
-    [1, 'Viết: 送 份 少 应该 希望', '5 từ, mỗi từ viết 5 lần', () => writeL(['送', '份', '少', '应该', '希望'])],
-    [1, 'Viết: 事情 特殊 合适 需要 知道', '5 từ, mỗi từ viết 5 lần', () => writeL(['事情', '特殊', '合适', '需要', '知道'])],
-    [1, 'Viết: 觉得 但是 可是 还是', 'Thêm 8 từ viết nhớ tổng hợp', () => writeL(['觉得', '但是', '可是', '还是'], 8)],
+    [1, 'Viết: 结婚 婚礼 参加 重要 礼物', 'Đồ chữ, viết nhớ theo pinyin, nghĩa, âm thanh', () => writeL(['结婚', '婚礼', '参加', '重要', '礼物'])],
+    [1, 'Viết: 送 份 少 应该 希望', 'Đồ chữ, viết nhớ theo pinyin, nghĩa, âm thanh', () => writeL(['送', '份', '少', '应该', '希望'])],
+    [1, 'Viết: 事情 特殊 合适 需要 知道', 'Đồ chữ, viết nhớ theo pinyin, nghĩa, âm thanh', () => writeL(['事情', '特殊', '合适', '需要', '知道'])],
+    [1, 'Viết: 觉得 但是 可是 还是', 'Viết nhớ, thêm ôn từ cũ', () => writeL(['觉得', '但是', '可是', '还是'], 8)],
     [2, 'Câu với 结婚, 婚礼', 'Câu ví dụ trên lớp', () => sentL([0, 1, 2, 3, 4, 5, 33])],
     [2, 'Câu với 送', 'Tặng, đưa đi, mang đến', () => sentL([6, 7, 8, 9, 10, 12, 11])],
     [2, 'Câu với 份, 少, 应该', 'Một món quà, không ít, nên', () => sentL([14, 15, 16, 17, 18, 19, 20])],
@@ -695,11 +763,51 @@ const C16 = (() => {
     [5, 'Kiểm tra trắc nghiệm', '30 câu chọn đáp án đúng', test1],
     [5, 'Kiểm tra viết và ghép câu', 'Viết đủ 19 từ, ghép 10 câu', test2],
     [5, 'Thi cuối bài 16', 'Viết nhớ 19 từ, đọc hiểu, ghép câu', test3],
-  ].map(([c, t, d, build], i) => ({ n: i + 1, c, t, d, build }));
+  ].map(([c, t, d, build], i) => ({ n: i + 1, c, t, d, raw: build }));
+  // Độ dài bài tăng dần: bài 1 khoảng 12 câu, bài 30 khoảng 40 câu.
+  const target = (n) => Math.round(12 + 28 * (n - 1) / 29);
+  // Từ mới của từng bài ở chương 1, để biết bài sau được ôn những từ nào.
+  const NEWW = [['结婚', '婚礼'], ['送', '礼物'], ['份', '少'], ['参加', '重要'], ['应该', '希望'], ['事情', '特殊'], ['合适', '需要'], ['知道', '觉得'], ['但是', '可是', '还是']];
+  const known = (n) => n <= 9 ? NEWW.slice(0, n - 1).flat() : words().map(w => w.hz);
+  const isLead = (x, seen, c) => {
+    if (['intro', 'note', 'passage'].includes(x.type) || (x.type === 'strokes' && c === 0)) return true;
+    if (c <= 1 && x.type === 'write' && x.mode === 'trace' && x.w && !seen.has(x.w.hz)) { seen.add(x.w.hz); return true; }
+    return false;
+  };
+  function trim(items, k, c) {
+    const seen = new Set(), lead = new Set(items.filter(x => isLead(x, seen, c)));
+    const rest = items.filter(x => !lead.has(x)), m = Math.max(0, k - lead.size);
+    if (rest.length <= m) return items;
+    const keep = new Set(); for (let j = 0; j < m; j++) keep.add(rest[Math.floor((j + .5) * rest.length / m)]);
+    return items.filter(x => lead.has(x) || keep.has(x));
+  }
+  // Câu ôn tập từ cũ: ưu tiên từ hay sai, trộn nhiều kiểu.
+  function review(n, k, avoid) {
+    const ks = known(n).filter(hz => !avoid.includes(hz)).map(W).filter(Boolean);
+    if (!ks.length || k <= 0) return [];
+    const score = (w) => { const p = S.prog[w.hz]; return p ? (p.wrong || 0) * 2 - (p.lv || 0) + Math.random() : 3 + Math.random(); };
+    const order = ks.slice().sort((a, b) => score(b) - score(a));
+    const mk = [w => I.rec(w, 'py'), w => I.mean(w), w => I.cloze(w), w => I.rec(w, 'vi'), w => { const ss = sIn(w.hz); return ss.length ? I.arr(pick(ss), Math.random() < .4, w) : I.read(w); }, w => I.rec(w, 'audio'), w => I.read(w), w => I.ctx(w)];
+    const out = []; for (let j = 0; j < k; j++) { const x = mk[(j + n) % mk.length](order[j % order.length]); if (x) out.push({ ...x, rv: true }); }
+    return out;
+  }
+  LS.forEach(l => {
+    l.build = () => {
+      const T = target(l.n), all = l.raw().filter(Boolean);
+      const own = l.n <= 9 ? NEWW[l.n - 1] : [];
+      const rvN = l.n === 1 ? 0 : l.n <= 9 ? Math.round(T * .2) : l.c >= 5 ? Math.max(0, T - all.length) : Math.max(Math.round(T * (l.n <= 9 ? .2 : .25)), T - all.length);
+      const core = l.c >= 5 ? all : trim(all, T - rvN, l.c);
+      const rv = review(l.n, Math.min(rvN, T - core.length), own);
+      // Học trước, ôn trộn vào nửa sau của bài.
+      const out = core.slice(), start = Math.ceil(out.length * .4);
+      rv.forEach((x, j) => { const pos = start + Math.round((j + 1) * (out.length - start) / (rv.length + 1)) + j; out.splice(pos, 0, x); });
+      return out;
+    };
+  });
   const cnt = {};
   function counts(l) {
     if (cnt[l.n]) return cnt[l.n];
-    const it = l.build(), K = { w: 0, s: 0, q: 0 };
+    const it = l.build(), K = { w: 0, s: 0, q: 0, r: it.filter(x => x.rv).length };
     for (const x of it) { if (['write', 'strokes'].includes(x.type)) K.w++; else if (['arrange', 'listenArrange', 'make', 'cloze'].includes(x.type)) K.s++; else if (['mcq', 'read', 'mean', 'listen', 'listenMean', 'tone', 'match', 'speak'].includes(x.type)) K.q++; }
     K.n = it.length; return cnt[l.n] = K;
   }
@@ -724,7 +832,7 @@ function pgCourse(pg) {
       core.map(w => { const p = S.prog[w.hz], s = C.sOf(w.hz)[0];
         return `<div class="wcard"><div class="wh"><span class="han">${esc(w.hz)}</span><div style="flex:1;min-width:0"><b class="py">${esc(w.py)}</b> <span class="pos">${esc(w.pos)}</span><div>${esc(w.vi)}</div></div><button class="spk slow" data-say="${esc(w.hz)}">🔊</button></div>
         <div class="note">💡 ${hanify(w.note)}</div>
-        ${s ? `<div class="wex" data-say="${esc(s.zh)}"><span class="han">${esc(s.zh)}</span><div class="py small">${esc(PY(s.zh))}</div><div class="small">${esc(s.vi)}</div></div>` : ''}
+        ${s ? `<div class="wex" data-say="${esc(s.zh)}"><span class="han">${esc(s.zh)}</span><div class="py small">${esc(SPY(s))}</div><div class="small">${esc(s.vi)}</div></div>` : ''}
         <div class="row"><div class="lvl" style="flex:1;margin:0"><i style="width:${p ? p.lv * 20 : 0}%"></i></div><span class="small muted">${p ? '★'.repeat(p.lv) || 'mới học' : 'chưa học'}</span><button class="btn sm blue" data-w="${esc(w.hz)}">✍️ Viết</button></div></div>`; }).join('') +
       `<h2 style="margin-top:20px">Từ mở rộng trong câu ví dụ</h2><div class="card xlist">${B16.extra.map(([hz, py, vi]) => `<div data-say="${esc(hz)}"><span class="han">${esc(hz)}</span><b>${esc(py)}</b><span>${esc(vi)}</span></div>`).join('')}</div>`;
     wireSay(box);
@@ -743,7 +851,7 @@ function pgCourse(pg) {
         const b = S.c16.best[l.n], k = C.counts(l), isCur = l === cur;
         const stars = b == null ? '' : b >= 95 ? '⭐⭐⭐' : b >= 80 ? '⭐⭐' : '⭐';
         const c = h(`<button class="lcard ${b != null ? 'fin' : ''} ${isCur ? 'cur' : ''}"><div class="ln" style="background:${b != null ? 'var(--gold)' : ch.color}">${b != null ? '✓' : l.n}</div>
-          <div class="lt"><b><span class="muted">Bài ${l.n}.</span> ${hanify(l.t)}</b><span>${esc(l.d)}</span><div class="lc">✍️ ${k.w} viết · 🧩 ${k.s} câu · ✅ ${k.q} chọn · ${k.n} câu hỏi</div></div>
+          <div class="lt"><b><span class="muted">Bài ${l.n}.</span> ${hanify(l.t)}</b><span>${esc(l.d)}</span><div class="lc">✍️ ${k.w} viết · 🧩 ${k.s} câu · ✅ ${k.q} chọn${k.r ? ` · 🔁 ${k.r} ôn` : ''} · <b style="white-space:nowrap">${k.n} câu</b></div></div>
           <div class="ls">${b != null ? `<span>${stars}</span><small>${b}%</small>` : isCur ? '<span class="go">HỌC</span>' : ''}</div></button>`);
         c.onclick = () => startC16(l);
         $('.lcards', el).append(c);
@@ -870,7 +978,7 @@ function pgWrite(pg) {
       setTimeout(() => wr.animateCharacter(), 300); msg.textContent = 'Xem thứ tự nét rồi chuyển sang Đồ chữ để tự viết.';
     } else {
       let miss = 0;
-      wr.quiz({ showHintAfterMisses: WMODE === 'test' ? 3 : 1, leniency: 1.25, onMistake: () => { miss++; msg.textContent = `Sai nét ${miss} lần`; },
+      wr.quiz({ showHintAfterMisses: WMODE === 'test' ? 2 : 1, markStrokeCorrectAfterMisses: 3, acceptBackwardsStrokes: true, leniency: WMODE === 'test' ? 1.7 : 2, onCorrectStroke: () => FX.tick(), onMistake: () => { miss++; msg.textContent = `Sai nét ${miss} lần`; },
         onComplete: (r) => { say(ch); beep(true); msg.innerHTML = r.totalMistakes <= 1 ? '🎉 Viết đẹp lắm!' : `Xong! Sai ${r.totalMistakes} lần, viết lại cho nhớ nhé.`; addXP(2); if (WMODE === 'test') grade(w.hz, r.totalMistakes <= 2), save(); } });
       tools.append(h('<button class="btn sm ghost">↺ Viết lại</button>')); tools.lastChild.onclick = draw;
       tools.append(h('<button class="btn sm ghost">💡 Gợi ý</button>')); tools.lastChild.onclick = () => wr.showOutline();
